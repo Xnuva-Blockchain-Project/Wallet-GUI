@@ -128,17 +128,28 @@ ShieldPage::ShieldPage(Scope scope,Query query,QWidget* parent):
     m_refresh=new QPushButton(T("Refresh Quantum Shield status"),this);
     QObject::connect(m_refresh,&QPushButton::clicked,this,[this]{ invalidate(); tick(); });
     layout->addWidget(m_refresh);
+    auto* controls=new QHBoxLayout;
+    m_unlock=new QPushButton(T("Unlock wallet"),this);
+    m_lock=new QPushButton(T("Lock wallet"),this);
+    m_unlock->setObjectName("shieldUnlockWallet"); m_lock->setObjectName("shieldLockWallet");
+    QObject::connect(m_unlock,&QPushButton::clicked,this,[this]{ if(m_unlock_action) m_unlock_action(); invalidate(); tick(); });
+    QObject::connect(m_lock,&QPushButton::clicked,this,[this]{ if(m_lock_action) m_lock_action(); invalidate(); tick(); });
+    controls->addWidget(m_unlock); controls->addWidget(m_lock); layout->addLayout(controls);
     auto* help=new QPushButton(T("Quantum Shield Help"),this);
     QObject::connect(help,&QPushButton::clicked,this,[this]{showShieldGuide(this);});
     layout->addWidget(help); layout->addStretch();
     auto* timer=new QTimer(this); QObject::connect(timer,&QTimer::timeout,this,[this]{tick();}); timer->start(250);
     invalidate();
 }
+void ShieldPage::setLockControls(std::function<void()> unlock,std::function<void()> lock) {
+    m_unlock_action=std::move(unlock); m_lock_action=std::move(lock);
+}
 ShieldPage::~ShieldPage() { if(m_pending.valid()) m_pending.wait(); }
 void ShieldPage::invalidate() {
     m_current.reset(); m_requested.reset(); m_age.invalidate();
     m_status->setText(T("Protection status unavailable."));
     m_detail->clear(); m_wallet->clear();
+    m_unlock->setEnabled(false); m_lock->setEnabled(false);
     for(auto* label:m_amounts) label->setText(T("Unavailable"));
 }
 void ShieldPage::tick() {
@@ -158,6 +169,12 @@ void ShieldPage::tick() {
             }
         } catch (...) { invalidate(); }
         m_requested.reset();
+    }
+    m_unlock->setEnabled(scope.loaded && scope.has_record && scope.locked && bool(m_unlock_action));
+    m_lock->setEnabled(scope.loaded && scope.has_record && !scope.locked && bool(m_lock_action));
+    if(scope.loaded && scope.has_record && scope.locked) {
+        m_detail->setText(T("Wallet locked. Unlock to verify protected holdings. Lock again when finished."));
+        for(auto* label:m_amounts) label->setText(T("Locked"));
     }
     if(scope.masked) for(auto* label:m_amounts) label->setText(T("Hidden"));
     m_refresh->setEnabled(!m_pending.valid());

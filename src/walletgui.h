@@ -30,6 +30,8 @@ struct ShieldScope {
     bool loaded{false};
     bool masked{false};
     QString display_name;
+    bool has_record{false};
+    bool locked{false};
     bool operator==(const ShieldScope&) const = default;
 };
 struct ShieldSnapshot {
@@ -45,6 +47,7 @@ public:
     ShieldPage(Scope scope, Query query, QWidget* parent);
     ~ShieldPage() override;
     void invalidate();
+    void setLockControls(std::function<void()> unlock,std::function<void()> lock);
 private:
     void tick();
     Scope m_scope;
@@ -58,5 +61,9 @@ private:
     QLabel* m_wallet;
     std::array<QLabel*,6> m_amounts{};
     QPushButton* m_refresh;
+    QPushButton* m_unlock;
+    QPushButton* m_lock;
+    std::function<void()> m_unlock_action;
+    std::function<void()> m_lock_action;
 };
 }

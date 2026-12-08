@@ -10,3 +10,5 @@ Pin a Git submodule revision; include `cmake/XnuvaWalletGui.cmake` and call `xnu
 Qualification status: initial source candidate; native build and runtime verification pending. No production protection claim. Existing host Qt forms and producer controls are not yet extracted.
 
 The wallet selector row is independent of toolbar overflow. Friendly names are GUI-only aliases stored by host-provided identity, never database renames or proof of protection.
+
+ShieldScope carries host-verified record presence and lock state. Unlock/lock buttons delegate to native host controls; the shared GUI never handles passphrases. Locked balances are not treated as zero.
