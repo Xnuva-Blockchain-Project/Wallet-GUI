@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: MIT
 #include "walletgui.h"
 #include <QCheckBox>
+#include <QComboBox>
+#include <QCryptographicHash>
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QFontDatabase>
+#include <QIcon>
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -38,11 +44,55 @@ void saveParticipation(const QCheckBox* mining,const QCheckBox* staking) {
     settings.setValue(STAKING_SETTING,staking->isChecked());
     settings.sync();
 }
+static QString aliasKey(const QString& identity) {
+    return QStringLiteral("walletDisplayNames/")+QString::fromLatin1(QCryptographicHash::hash(identity.toUtf8(),QCryptographicHash::Sha256).toHex());
+}
+QString walletDisplayName(const QString& identity,const QString& fallback) {
+    const auto alias=QSettings{}.value(aliasKey(identity)).toString().trimmed();
+    return alias.isEmpty()?fallback:alias;
+}
+void saveWalletDisplayName(const QString& identity,const QString& name) {
+    QSettings settings;
+    if(name.trimmed().isEmpty()) settings.remove(aliasKey(identity));
+    else settings.setValue(aliasKey(identity),name.trimmed());
+    settings.sync();
+}
+QWidget* walletSelectorRow(QWidget* parent,QComboBox*& selector) {
+    auto* row=new QWidget(parent);
+    row->setObjectName("walletSelectorRow");
+    auto* layout=new QHBoxLayout(row);
+    layout->setContentsMargins(8,4,8,4);
+    layout->addStretch(1);
+    auto* label=new QLabel(T("Wallet:"),row);
+    selector=new QComboBox(row);
+    selector->setObjectName("walletSelector");
+    selector->setSizeAdjustPolicy(QComboBox::AdjustToMinimumContentsLengthWithIcon);
+    selector->setMinimumContentsLength(20);
+    selector->setSizePolicy(QSizePolicy::Preferred,QSizePolicy::Fixed);
+    selector->setMaxVisibleItems(15);
+    label->setBuddy(selector);
+    layout->addWidget(label); layout->addWidget(selector);
+    return row;
+}
 void showShieldGuide(QWidget* parent) {
     QDialog dialog(parent); dialog.setWindowTitle(T("Quantum Shield Guide"));
     auto* layout=new QVBoxLayout(&dialog);
     auto* guide=new QTextBrowser(&dialog); guide->setOpenExternalLinks(false);
-    guide->setPlainText(T("QUANTUM SHIELD\n\nWhat is it?\nAn additional cryptographic protection system intended to improve resilience against future quantum computers. It is not a guarantee of absolute security.\n\nAre my coins protected?\nOrdinary holdings are not automatically protected. A provider being available does not mean production protection is active. Check the network status before relying on protection.\n\nWhat do the balances mean?\nAvailable: verified unreserved holdings. Reserved: holdings set aside or subject to a pending spend. Immature: outputs subject to spend-maturity rules. Pending: unconfirmed incoming holdings. Total includes these four categories. Eligible stake is a separate measure and is not added to total. A stake may need to mature again before it can be used for staking.\n\nHow do I use it?\nProtected receiving, spending and conversion must be explicitly supported by the active network and wallet. Qualification mode is for testing only. Do not send real funds using experimental controls.\n\nBackups and recovery\nKeep your wallet backup and passphrase safe. Protected holdings require the relevant protected key records; ordinary address backups alone may not suffice. Verify recovery before relying on a backup.\n\nWhy is my balance unavailable?\nThe wallet may be locked, busy, missing a protected record, or not fully reconciled. Unavailable does not mean zero. Unlock through the normal wallet controls only if you choose to, then refresh."));
+    guide->setOpenLinks(false);
+    auto* heading=new QLabel(&dialog);
+    heading->setPixmap(QIcon(QStringLiteral(":/icons/tx_protected_stake")).pixmap(32,32));
+    layout->addWidget(heading);
+    const auto section=[](const char* title,const char* body) {
+        return QStringLiteral("<h3>%1</h3><p>%2</p>").arg(T(title).toHtmlEscaped(),T(body).toHtmlEscaped());
+    };
+    guide->setHtml(QStringLiteral("<h2>%1</h2>").arg(T("Quantum Shield").toHtmlEscaped())+
+        section("What is it?","Extra cryptographic protection designed to resist future quantum computers. No system guarantees absolute security.")+
+        section("Are my coins protected?","Ordinary coins are not automatically protected. Check the network status and verified protected balance. A wallet name or available cryptographic provider alone does not establish protection.")+
+        section("Understanding your balances","Available means verified, unreserved holdings. Reserved means set aside or subject to a pending spend. Immature means subject to spend-maturity rules. Pending means unconfirmed incoming funds. Total is the sum of these four amounts.")+
+        section("Can I stake protected coins?","Eligible stake is a separate measure and is not added to your total. Coins can be available while still waiting to mature for staking. Enable staking in Options only if you want to participate. Qualification mode is for testing only.")+
+        section("Receiving and sending","Protected receiving, spending and conversion require explicit network and wallet support. Do not use experimental controls with real funds. Production instructions will be available when these functions are qualified.")+
+        section("Backups and recovery","Keep your wallet backup and passphrase safe. Protected holdings require the relevant protected key records. Verify recovery before relying on any backup.")+
+        section("Why is my balance unavailable?","The wallet may be locked, busy, missing a protected record or not fully reconciled. Unavailable is not zero. Unlock using normal wallet controls only if you choose to, then refresh."));
     layout->addWidget(guide);
     auto* buttons=new QDialogButtonBox(QDialogButtonBox::Close,&dialog);
     QObject::connect(buttons,&QDialogButtonBox::rejected,&dialog,&QDialog::reject);
@@ -57,14 +107,23 @@ ShieldPage::ShieldPage(Scope scope,Query query,QWidget* parent):
     m_status=new QLabel(this); m_status->setWordWrap(true); m_status->setTextFormat(Qt::PlainText);
     m_status->setObjectName("shieldNetworkStatus"); layout->addWidget(m_status);
     m_wallet=new QLabel(this); m_wallet->setTextFormat(Qt::PlainText); layout->addWidget(m_wallet);
-    auto* form=new QFormLayout;
+    auto* balances=new QGroupBox(T("Protected balances"),this);
+    auto* form=new QFormLayout(balances);
+    form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
+    form->setLabelAlignment(Qt::AlignLeft);
     const std::array<const char*,6> names={"Available protected holdings","Reserved","Immature (spend maturity)","Pending incoming","Total protected holdings","Eligible protected stake"};
     for (size_t i=0;i<m_amounts.size();++i) {
         m_amounts[i]=new QLabel(this); m_amounts[i]->setTextFormat(Qt::PlainText);
         m_amounts[i]->setObjectName(QStringLiteral("shieldAmount%1").arg(static_cast<int>(i)));
+        m_amounts[i]->setAlignment(Qt::AlignRight|Qt::AlignVCenter);
+        m_amounts[i]->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        m_amounts[i]->setTextInteractionFlags(Qt::TextSelectableByMouse);
+        if(i==4) { auto font=m_amounts[i]->font(); font.setBold(true); font.setPointSize(font.pointSize()+2); m_amounts[i]->setFont(font); }
         form->addRow(T(names[i]),m_amounts[i]);
     }
-    layout->addLayout(form);
+    layout->addWidget(balances);
+    auto* note=new QLabel(T("Available holdings may still need to mature before they can be staked. Staking eligibility is not an additional balance."),this);
+    note->setWordWrap(true); layout->addWidget(note);
     m_detail=new QLabel(this); m_detail->setTextFormat(Qt::PlainText); m_detail->setWordWrap(true); layout->addWidget(m_detail);
     m_refresh=new QPushButton(T("Refresh Quantum Shield status"),this);
     QObject::connect(m_refresh,&QPushButton::clicked,this,[this]{ invalidate(); tick(); });
@@ -87,7 +146,7 @@ void ShieldPage::tick() {
     const auto scope=m_scope();
     if (!m_current || *m_current!=scope) {
         invalidate(); m_current=scope;
-        m_wallet->setText(scope.loaded?T("Wallet: %1").arg(scope.wallet):T("No wallet loaded"));
+        m_wallet->setText(scope.loaded?T("Wallet: %1").arg(scope.display_name.isEmpty()?scope.wallet:scope.display_name):T("No wallet loaded"));
     }
     if (m_pending.valid() && m_pending.wait_for(0s)==std::future_status::ready) {
         try {

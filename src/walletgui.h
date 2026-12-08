@@ -11,6 +11,7 @@
 #include <QElapsedTimer>
 class QLabel;
 class QCheckBox;
+class QComboBox;
 class QPushButton;
 namespace xnuva::gui {
 inline constexpr auto MINING_SETTING = "participation/cpuMining";
@@ -21,10 +22,14 @@ QString sessionDuration(qint64 seconds);
 QWidget* participationOptions(QWidget* parent, QCheckBox*& mining, QCheckBox*& staking);
 void saveParticipation(const QCheckBox* mining,const QCheckBox* staking);
 void showShieldGuide(QWidget* parent);
+QWidget* walletSelectorRow(QWidget* parent,QComboBox*& selector);
+QString walletDisplayName(const QString& identity,const QString& fallback);
+void saveWalletDisplayName(const QString& identity,const QString& name);
 struct ShieldScope {
     QString wallet;
     bool loaded{false};
     bool masked{false};
+    QString display_name;
     bool operator==(const ShieldScope&) const = default;
 };
 struct ShieldSnapshot {
