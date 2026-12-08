@@ -1,0 +1,5 @@
+function(xnuva_add_wallet_gui target)
+  set(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/..")
+  target_sources(${target} PRIVATE "${root}/src/walletgui.cpp" "${root}/src/walletgui.h")
+  target_include_directories(${target} PRIVATE "${root}/src")
+endfunction()

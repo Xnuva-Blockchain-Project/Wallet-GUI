@@ -1,2 +1,10 @@
-# Wallet-GUI
-Modular Qt wallet interface for the XNUVA Profundus blockchain architecture, providing reusable wallet management, CPU mining, staking, Quantum Shield, transaction visualisation and user preferences.
+# XNUVA Wallet-GUI
+
+Reusable Qt 6 wallet presentation module for Profundus-based currencies. First host: Uminta.
+
+The module owns opt-in preferences, the Quantum Shield presentation and offline guide, and session formatting. Native hosts retain wallet ownership, consensus, signing, key custody, block production, RPC validation and shutdown. No network access, key access or automatic mining/staking is implemented in this module.
+
+## Integration
+Pin a Git submodule revision; include `cmake/XnuvaWalletGui.cmake` and call `xnuva_add_wallet_gui(host_target)`. The host provides read-only snapshot callbacks and wallet identity/visibility. The host must stop its producers when participation is revoked and destroy the page before node teardown. The module's async worker captures only a host-owned read-only callback and an immutable scope; it never accesses Qt widgets or wallet model pointers off the GUI thread.
+
+Qualification status: initial source candidate; native build and runtime verification pending. No production protection claim. Existing host Qt forms and producer controls are not yet extracted.
