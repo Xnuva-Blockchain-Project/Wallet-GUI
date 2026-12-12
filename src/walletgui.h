@@ -39,6 +39,8 @@ struct ShieldSnapshot {
     QString detail;
     // Available, reserved, immature, pending, total, eligible stake.
     std::array<QString,6> amounts{};
+    // Optional additional held value, included in total by the host.
+    std::optional<QString> held_amount;
 };
 class ShieldPage final : public QWidget {
 public:
@@ -60,6 +62,8 @@ private:
     QLabel* m_detail;
     QLabel* m_wallet;
     std::array<QLabel*,6> m_amounts{};
+    QLabel* m_held_label;
+    QLabel* m_held_amount;
     QPushButton* m_refresh;
     QPushButton* m_unlock;
     QPushButton* m_lock;
