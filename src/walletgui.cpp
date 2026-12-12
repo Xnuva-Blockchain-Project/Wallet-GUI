@@ -121,6 +121,14 @@ ShieldPage::ShieldPage(Scope scope,Query query,QWidget* parent):
         if(i==4) { auto font=m_amounts[i]->font(); font.setBold(true); font.setPointSize(font.pointSize()+2); m_amounts[i]->setFont(font); }
         form->addRow(T(names[i]),m_amounts[i]);
     }
+    m_held_label=new QLabel(T("Other held protected holdings"),balances);
+    m_held_amount=new QLabel(balances);
+    m_held_amount->setTextFormat(Qt::PlainText);
+    m_held_amount->setAlignment(Qt::AlignRight|Qt::AlignVCenter);
+    m_held_amount->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+    m_held_amount->setObjectName("shieldHeldAmount");
+    form->addRow(m_held_label,m_held_amount);
+    m_held_label->hide(); m_held_amount->hide();
     layout->addWidget(balances);
     auto* note=new QLabel(T("Available holdings may still need to mature before they can be staked. Staking eligibility is not an additional balance."),this);
     note->setWordWrap(true); layout->addWidget(note);
@@ -151,6 +159,7 @@ void ShieldPage::invalidate() {
     m_detail->clear(); m_wallet->clear();
     m_unlock->setEnabled(false); m_lock->setEnabled(false);
     for(auto* label:m_amounts) label->setText(T("Unavailable"));
+    m_held_amount->clear(); m_held_label->hide(); m_held_amount->hide();
 }
 void ShieldPage::tick() {
     using namespace std::chrono_literals;
@@ -165,6 +174,10 @@ void ShieldPage::tick() {
             if(m_requested && *m_requested==scope) {
                 m_status->setText(snapshot.status.isEmpty()?T("Protection status unavailable."):snapshot.status);
                 m_detail->setText(snapshot.detail);
+                m_held_label->setVisible(snapshot.held_amount.has_value());
+                m_held_amount->setVisible(snapshot.held_amount.has_value());
+                m_held_amount->setText(scope.masked?T("Hidden"):
+                    snapshot.held_amount && !snapshot.held_amount->isEmpty()?*snapshot.held_amount:T("Unavailable"));
                 for(size_t i=0;i<m_amounts.size();++i) m_amounts[i]->setText(scope.masked?T("Hidden"):snapshot.amounts[i].isEmpty()?T("Unavailable"):snapshot.amounts[i]);
             }
         } catch (...) { invalidate(); }
@@ -175,8 +188,12 @@ void ShieldPage::tick() {
     if(scope.loaded && scope.has_record && scope.locked) {
         m_detail->setText(T("Wallet locked. Unlock to verify protected holdings. Lock again when finished."));
         for(auto* label:m_amounts) label->setText(T("Locked"));
+        m_held_amount->setText(T("Locked"));
     }
-    if(scope.masked) for(auto* label:m_amounts) label->setText(T("Hidden"));
+    if(scope.masked) {
+        for(auto* label:m_amounts) label->setText(T("Hidden"));
+        m_held_amount->setText(T("Hidden"));
+    }
     m_refresh->setEnabled(!m_pending.valid());
     if(!isVisible() || m_pending.valid() || (m_age.isValid() && m_age.elapsed()<10000)) return;
     m_age.start(); m_requested=scope;
